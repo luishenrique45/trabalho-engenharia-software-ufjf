@@ -255,11 +255,11 @@ A aplicação implementa uma **Cadeia de Filtros de Segurança (*Security Filter
 
 ## 2.3 Estratégia de Testes e Garantia da Qualidade
 
-Para garantir a qualidade interna e externa do sistema (em consonância com a **ISO/IEC 25010** nos critérios de *Adequação Funcional*, *Confiabilidade* e *Manutenibilidade*), desenvolveu-se uma suíte completa de **testes unitários isolados** com **JUnit 5** e **Mockito**.
+Para garantir a qualidade interna e externa do sistema (em consonância com a **ISO/IEC 25010** nos critérios de *Adequação Funcional*, *Confiabilidade* e *Manutenibilidade*), desenvolveu-se uma suíte de **60 casos automatizados** com **JUnit Jupiter**. São **58 testes sem o contexto completo do Spring**, incluindo o teste do formulário com MockMvc e Thymeleaf, e **2 testes de integração** com `@SpringBootTest` e PostgreSQL.
 
 ### Características Técnicas da Bateria de Testes:
-1. **Velocidade de Execução (Milissegundos):** Nenhum teste unitário sobe contexto pesado de banco de dados ou servidor web embutido (`@ExtendWith(MockitoExtension.class)` substitui o pesado `@SpringBootTest`).
-2. **Isolamento Total:** Todas as dependências externas (`MecanicoRepository`, `OrdemDeServicoRepository`, `PasswordEncoder`, etc.) são injetadas como dublês controlados (`@Mock`).
+1. **Velocidade de Execução (Milissegundos):** Os testes unitários usam `@ExtendWith(MockitoExtension.class)` e rodam sem carregar o contexto completo do Spring.
+2. **Isolamento dos Testes Unitários:** Dependências como `MecanicoRepository`, `OrdemDeServicoRepository` e `PasswordEncoder` são simuladas com `@Mock`.
 3. **Cenários Positivos e Negativos:** Não foram testados apenas os caminhos felizes (*happy paths*), mas primordialmente as condições de borda e disparo de exceções de negócio.
 
 ---
@@ -269,25 +269,28 @@ Para garantir a qualidade interna e externa do sistema (em consonância com a **
 Abaixo, detalha-se como as regras centrais de negócio do domínio mecânico foram mapeadas da especificação para a arquitetura e validadas pela suíte de testes:
 
 ### Regra de Negócio 1: Incompatibilidade de Especialidade
-* **Requisito:** Um mecânico só pode ser atribuído a uma Ordem de Serviço se a sua especialidade (`Especialidade`: `Motor`, `Eletrica`, `Supensâo`) for idêntica ao `tipoServico` da OS. Caso contrário, o sistema deve interromper a operação e lançar `EspecialidadeIncompativelException`.
+* **Requisito:** Se houver um mecânico atribuído, ele deve ter a permissão de ordem de serviço exigida pelo `tipoServico` da OS. A permissão do mecânico é determinada por sua especialidade (`Motor`, `Eletrica` ou `Supensâo`). Se a permissão for incompatível, o sistema lança `EspecialidadeIncompativelException`.
 * **Implementação na Arquitetura:**
   * Classe: [`OrdemServicoService.java`](file:///c:/Users/Luis/Downloads/gestaoDeOficinaMecanica/src/main/java/com/estudos/gestaoDeOficinaMecanica/service/OrdemServicoService.java)
-  * Método privado: `validarEspecialidade(OrdemdeServico ordem)`
+  * Método privado: `validarPermissaoOrdemServico(OrdemdeServico ordem)`
 * **Testes de Qualidade Criados:**
   * Teste: `deveSalvarOrdemComEspecialidadeCompativel()` em [`OrdemServicoServiceTest.java`](file:///c:/Users/Luis/Downloads/gestaoDeOficinaMecanica/src/test/java/com/estudos/gestaoDeOficinaMecanica/service/OrdemServicoServiceTest.java) $\rightarrow$ Valida sucesso quando `mecanico.especialidade == tipoServico`.
   * Teste: `deveLancarExcecaoQuandoEspecialidadeIncompativel()` $\rightarrow$ Utiliza `assertThrows(EspecialidadeIncompativelException.class)` e valida se a mensagem exata *"O mecânico selecionado não é especialista neste tipo de reparo."* foi devolvida.
   * Teste de Controller: `deveTratarExcecaoDeEspecialidadeAoSalvar()` em [`OrdemServicoControllerTest.java`](file:///c:/Users/Luis/Downloads/gestaoDeOficinaMecanica/src/test/java/com/estudos/gestaoDeOficinaMecanica/controller/OrdemServicoControllerTest.java) $\rightarrow$ Garante que o usuário é redirecionado para a tela com alerta sem que o sistema gere erro HTTP 500.
 
 ### Regra de Negócio 2: Controle de Estoque de Fornecedores
-* **Requisito:** A Ordem de Serviço só pode transitar seu status para `"Em Andamento"` se todas as peças vinculadas possuírem quantidade em estoque estritamente maior que zero (`quantidadeEstoque > 0`). Caso contrário, deve lançar `PecaIndisponivelException`.
+* **Requisito:** A Ordem de Serviço pode ser cadastrada sem peças e só passa para `"Em Andamento"` se tiver pelo menos uma peça vinculada e todas estiverem em estoque (`quantidadeEstoque > 0`). O formulário desabilita peças com estoque zerado, e o serviço rejeita essas peças ao salvar uma ordem nova ou editada. O serviço lança `PecaIndisponivelException` quando uma dessas validações falha.
 * **Implementação na Arquitetura:**
   * Classe: [`OrdemServicoService.java`](file:///c:/Users/Luis/Downloads/gestaoDeOficinaMecanica/src/main/java/com/estudos/gestaoDeOficinaMecanica/service/OrdemServicoService.java)
-  * Métodos: `iniciarServico(UUID id)` e `validarEstoquePecas(OrdemdeServico ordem)`
+  * Métodos: `salvar(OrdemdeServico ordem)`, `iniciarServico(UUID id)` e `validarEstoquePecas(OrdemdeServico ordem, String mensagemErro)`
+  * Formulário: [`ordens/formulario.html`](../src/main/resources/templates/ordens/formulario.html) desabilita a seleção quando `quantidadeEstoque <= 0`.
 * **Testes de Qualidade Criados:**
   * Teste: `deveIniciarServicoComPecasEmEstoque()` $\rightarrow$ Altera status para `"Em Andamento"` com sucesso.
   * Teste: `deveLancarExcecaoQuandoPecaSemEstoque()` $\rightarrow$ Bloqueia o início e valida lançamento de `PecaIndisponivelException`.
-  * Teste de Borda: `deveLancarExcecaoQuandoUmaPecaSemEstoque()` $\rightarrow$ Valida cenário onde 3 peças têm estoque, mas a 4ª tem estoque zero.
-  * Teste de Borda: `deveIniciarServicoSemPecas()` $\rightarrow$ Valida serviços puramente de mão de obra (lista de peças vazia).
+  * Teste de Borda: `deveLancarExcecaoQuandoUmaPecaSemEstoque()` $\rightarrow$ Bloqueia o início com uma peça em estoque e outra com estoque zero.
+  * Teste de Borda: `deveImpedirInicioDoServicoSemPecas()` $\rightarrow$ Confirma a mensagem de erro e que a ordem permanece `"Aberta"`.
+  * Teste de Serviço: `deveImpedirSalvamentoComPecaSemEstoque()` $\rightarrow$ Confirma que o serviço rejeita a peça sem estoque ao salvar e impede a gravação.
+  * Teste de Formulário: `deveDesabilitarPecaSemEstoqueNoFormulario()` $\rightarrow$ Verifica no HTML renderizado que a peça sem estoque fica desabilitada e que a peça em estoque continua selecionável.
 
 ### Regra de Negócio 3: Gestão de Acessos e Unicidade de Usuários
 * **Requisito:** Cada mecânico pode possuir uma conta de usuário (`Usuario`) associada. O login deve ser único no sistema e as senhas não podem ser persistidas em texto plano.
@@ -299,6 +302,12 @@ Abaixo, detalha-se como as regras centrais de negócio do domínio mecânico for
     * `deveCarregarUsuarioPorUsername()` (integração lógica com Spring Security);
     * `deveSalvarUsuarioComSenhaCriptografada()` (valida invocação do BCrypt);
     * `deveLancarExcecaoQuandoLoginDuplicado()` (garante integridade cadastral de credenciais).
+
+### Edição e Exclusão de Ordens de Serviço
+* **Comportamento:** O dashboard permite editar uma ordem pelo formulário existente e salvar as alterações preservando seu status. A exclusão solicita confirmação e envia uma requisição `POST`.
+* **Testes de Qualidade Criados:**
+  * `deveAtualizarOrdemPreservandoStatus()` verifica que o serviço atualiza a mesma ordem e preserva seu status.
+  * `deveExcluirOrdemDoBancoEDoDashboard()` verifica a exclusão no PostgreSQL e a ausência da ordem na listagem do dashboard.
 
 ---
 

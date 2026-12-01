@@ -52,4 +52,8 @@ public class Mecanico {
     public void setEspecialidade(Especialidade especialidade) {
         this.especialidade = especialidade;
     }
+
+    public boolean temPermissaoOrdemServico(PermissaoOrdemServico permissao) {
+        return especialidade != null && especialidade.getPermissaoOrdemServico() == permissao;
+    }
 }

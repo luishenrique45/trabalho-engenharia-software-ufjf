@@ -164,7 +164,55 @@ class OrdemServicoServiceTest {
         verify(ordemRepository, times(1)).save(ordem);
     }
 
+    @Test
+    @DisplayName("Deve atualizar a ordem cadastrada e preservar o status")
+    void deveAtualizarOrdemPreservandoStatus() {
+        UUID id = UUID.randomUUID();
+        OrdemdeServico cadastrada = new OrdemdeServico();
+        cadastrada.setId(id);
+        cadastrada.setDescricao("Diagnóstico");
+        cadastrada.setTipoServico(Especialidade.Eletrica);
+        cadastrada.setStatus("Em Andamento");
+
+        OrdemdeServico alteracao = new OrdemdeServico();
+        alteracao.setId(id);
+        alteracao.setDescricao("Troca de óleo");
+        alteracao.setTipoServico(Especialidade.Motor);
+        alteracao.setMecanico(mecanicoMotor);
+        alteracao.setPeca(List.of(pecaComEstoque));
+
+        when(ordemRepository.findById(id)).thenReturn(Optional.of(cadastrada));
+        when(ordemRepository.save(cadastrada)).thenReturn(cadastrada);
+
+        OrdemdeServico resultado = ordemServicoService.salvar(alteracao);
+
+        assertSame(cadastrada, resultado);
+        assertEquals(id, resultado.getId());
+        assertEquals("Troca de óleo", resultado.getDescricao());
+        assertEquals(Especialidade.Motor, resultado.getTipoServico());
+        assertEquals(mecanicoMotor, resultado.getMecanico());
+        assertEquals(List.of(pecaComEstoque), resultado.getPeca());
+        assertEquals("Em Andamento", resultado.getStatus());
+        verify(ordemRepository).save(cadastrada);
+    }
+
     // ========== REGRA 2: CONTROLE DE ESTOQUE ==========
+
+    @Test
+    @DisplayName("Deve rejeitar o salvamento de uma ordem aberta com peça sem estoque")
+    void deveImpedirSalvamentoComPecaSemEstoque() {
+        OrdemdeServico ordem = new OrdemdeServico();
+        ordem.setDescricao("Troca de correia");
+        ordem.setTipoServico(Especialidade.Motor);
+        ordem.setMecanico(mecanicoMotor);
+        ordem.setPeca(List.of(pecaSemEstoque));
+
+        PecaIndisponivelException exception = assertThrows(
+                PecaIndisponivelException.class, () -> ordemServicoService.salvar(ordem));
+
+        assertEquals("Não é possível salvar a ordem: peça fora de estoque no fornecedor.", exception.getMessage());
+        verify(ordemRepository, never()).save(any());
+    }
 
     @Test
     @DisplayName("Deve iniciar serviço quando todas as peças têm estoque")
@@ -230,8 +278,8 @@ class OrdemServicoServiceTest {
     }
 
     @Test
-    @DisplayName("Deve iniciar serviço quando OS não tem peças vinculadas")
-    void deveIniciarServicoSemPecas() {
+    @DisplayName("Deve impedir o início do serviço quando OS não tem peças vinculadas")
+    void deveImpedirInicioDoServicoSemPecas() {
         UUID ordemId = UUID.randomUUID();
         OrdemdeServico ordem = new OrdemdeServico();
         ordem.setId(ordemId);
@@ -244,12 +292,13 @@ class OrdemServicoServiceTest {
         ordem.setStatus("Aberta");
 
         when(ordemRepository.findById(ordemId)).thenReturn(Optional.of(ordem));
-        when(ordemRepository.save(any(OrdemdeServico.class))).thenReturn(ordem);
 
-        assertDoesNotThrow(() -> ordemServicoService.iniciarServico(ordemId));
+        PecaIndisponivelException exception = assertThrows(
+                PecaIndisponivelException.class, () -> ordemServicoService.iniciarServico(ordemId));
 
-        assertEquals("Em Andamento", ordem.getStatus());
-        verify(ordemRepository, times(1)).save(ordem);
+        assertEquals("Não é possível iniciar o serviço sem pelo menos uma peça vinculada.", exception.getMessage());
+        assertEquals("Aberta", ordem.getStatus());
+        verify(ordemRepository, never()).save(any());
     }
 
     // ========== COMBINAÇÃO DAS DUAS REGRAS ==========

@@ -6,6 +6,7 @@ import com.estudos.gestaoDeOficinaMecanica.service.MecanicoService;
 import com.estudos.gestaoDeOficinaMecanica.service.OrdemServicoService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
@@ -27,6 +28,11 @@ public class OrdemServicoController {
         this.pecaRepository = pecaRepository;
     }
 
+    @InitBinder("ordem")
+    public void configurarFormulario(WebDataBinder binder) {
+        binder.setAllowedFields("id", "descricao", "tipoServico", "mecanico.id", "peca");
+    }
+
     // Dashboard - listar todas as OS
     @GetMapping
     public String dashboard(Model model) {
@@ -42,7 +48,21 @@ public class OrdemServicoController {
     // Formulário para abrir nova OS
     @GetMapping("/nova")
     public String formularioNovaOrdem(Model model) {
-        model.addAttribute("ordem", new OrdemdeServico());
+        return carregarFormulario(new OrdemdeServico(), model);
+    }
+
+    @GetMapping("/editar/{id}")
+    public String editar(@PathVariable UUID id, Model model, RedirectAttributes redirectAttributes) {
+        try {
+            return carregarFormulario(ordemService.buscarPorId(id), model);
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
+            return "redirect:/ordens";
+        }
+    }
+
+    private String carregarFormulario(OrdemdeServico ordem, Model model) {
+        model.addAttribute("ordem", ordem);
         model.addAttribute("mecanicos", mecanicoService.listarTodosMecanicos());
         model.addAttribute("pecas", pecaRepository.findAll());
         return "ordens/formulario";
@@ -50,15 +70,32 @@ public class OrdemServicoController {
 
     // Salvar OS
     @PostMapping("/salvar")
-    public String salvar(@ModelAttribute OrdemdeServico ordem, RedirectAttributes redirectAttributes) {
+    public String salvar(@ModelAttribute("ordem") OrdemdeServico ordem, RedirectAttributes redirectAttributes) {
+        UUID id = ordem.getId();
         try {
+            if (ordem.getMecanico() != null) {
+                UUID mecanicoId = ordem.getMecanico().getId();
+                ordem.setMecanico(mecanicoId == null ? null : mecanicoService.buscarPorId(mecanicoId).maeparMecanico());
+            }
             ordemService.salvar(ordem);
-            redirectAttributes.addFlashAttribute("mensagemSucesso", "Ordem de Serviço criada com sucesso!");
+            redirectAttributes.addFlashAttribute("mensagemSucesso", id == null
+                    ? "Ordem de Serviço criada com sucesso!" : "Ordem de Serviço atualizada com sucesso!");
             return "redirect:/ordens";
         } catch (Exception e) {
             redirectAttributes.addFlashAttribute("mensagemErro", e.getMessage());
-            return "redirect:/ordens/nova";
+            return id == null ? "redirect:/ordens/nova" : "redirect:/ordens/editar/" + id;
         }
+    }
+
+    @PostMapping("/excluir/{id}")
+    public String excluir(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
+        try {
+            ordemService.excluir(id);
+            redirectAttributes.addFlashAttribute("mensagemSucesso", "Ordem de Serviço excluída com sucesso!");
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("mensagemErro", "Erro ao excluir ordem de serviço: " + e.getMessage());
+        }
+        return "redirect:/ordens";
     }
 
     // Iniciar serviço (mudar status para "Em Andamento")

@@ -28,7 +28,7 @@
 * 1. Arquitetura de Software: Conceitos, Normas, Ferramentas e IA
 * 2. Testes e Qualidade de Software: Da Teoria às Certificações do Mercado
 * 3. Estudo de Caso Prático: O Sistema de Gestão de Oficina Mecânica
-* 4. Demonstração Prática: Padrões Arquiteturais e Bateria de Testes Unitários
+* 4. Demonstração Prática: Padrões Arquiteturais e Suíte de Testes Automatizados
 * 5. Considerações Finais e Conclusões
 > 🎙️ **Fala do Apresentador:** *"Nossa apresentação está dividida em quatro momentos: primeiro abordaremos o referencial teórico dos dois temas solicitados; em seguida, mostraremos como estruturamos a arquitetura do nosso sistema e como implementamos os testes para validar as regras críticas de negócio."*
 
@@ -93,7 +93,7 @@
   * Spring Data JPA & Hibernate (PostgreSQL);
   * Spring Security (Autenticação BCrypt e Controle de Acesso);
   * Thymeleaf & Bootstrap 5 (Renderização Server-Side MVC);
-  * JUnit 5 & Mockito (Suíte de Testes Unitários Isolados).
+  * JUnit Jupiter, Mockito e MockMvc (testes unitários, de formulário e de integração).
 > 🎙️ **Fala do Apresentador:** *"Para materializar esses conceitos, construímos o Sistema de Gestão de Oficina Mecânica. Ele implementa regras estritas de compatibilidade técnica e estoque, além de autenticação para os mecânicos e dashboard operacional."*
 
 ---
@@ -113,30 +113,32 @@
 
 ### SLIDE 9: Aplicação da Qualidade – As Regras de Negócio Testadas (2 min)
 * **Regra 1: Validação de Especialidade do Mecânico**
-  * Mecânico com especialidade (`Motor`, `Eletrica`, `Suspensão`) deve ser compatível com o `tipoServico` da OS.
+  * A especialidade do mecânico atribuído deve conceder a permissão exigida pelo `tipoServico` da OS.
   * *Violação:* Dispara `EspecialidadeIncompativelException`.
 * **Regra 2: Controle de Peças e Estoque de Fornecedores**
-  * Para mudar o status da OS para `"Em Andamento"`, todas as peças vinculadas devem ter `quantidadeEstoque > 0`.
+  * Para mudar o status da OS para `"Em Andamento"`, é preciso vincular pelo menos uma peça, e todas devem ter `quantidadeEstoque > 0`.
+  * O formulário desabilita peças sem estoque, e o serviço rejeita essas peças ao salvar.
   * *Violação:* Dispara `PecaIndisponivelException`.
 * **Regra 3: Integridade Cadastral de Acessos**
   * Logins únicos no banco e senhas obrigatoriamente criptografadas com hash seguro.
-> 🎙️ **Fala do Apresentador:** *"A qualidade de um sistema é medida pela sua capacidade de fazer cumprir as regras do domínio. Se um usuário tentar atribuir um mecânico de suspensão para consertar um motor, o sistema barra na hora. E se tentar iniciar um serviço cuja peça está zerada no estoque, a exceção é disparada e capturada com elegância."*
+> 🎙️ **Fala do Apresentador:** *"Se um usuário tentar atribuir um mecânico de suspensão para consertar um motor, o sistema bloqueia a operação. A ordem pode ser cadastrada sem peças, mas só pode ser iniciada depois de vincular pelo menos uma peça e confirmar que todas têm estoque."*
 
 ---
 
-### SLIDE 10: Evidência Prática – A Bateria de Testes Unitários (2 min)
-* **Técnica:** Testes Unitários com Dublês de Teste (*Mocks* via Mockito).
+### SLIDE 10: Evidência Prática – A Suíte de Testes Automatizados (2 min)
+* **Técnica:** Mockito para testes unitários, MockMvc e Thymeleaf para validar o formulário e `@SpringBootTest` com PostgreSQL para integração.
 * **Cobertura Implementada:**
   * `MecanicoServiceTest`: CRUD, busca por ID, tratamento de IDs inexistentes;
   * `OrdemServicoServiceTest`:
     * Cenário Feliz: Especialidade compatível e peças em estoque;
     * Cenário Negativo 1: Mecânico incompatível disparando `EspecialidadeIncompativelException`;
-    * Cenário Negativo 2: Peça com estoque zero disparando `PecaIndisponivelException`;
-    * Cenário de Borda: Uma peça sem estoque no meio de várias com estoque;
-    * Cenário de Borda: OS sem peças (serviço exclusivo de mão de obra);
+    * Bloqueio de início com lista vazia ou com uma peça sem estoque, mesmo quando outra tem estoque;
+    * Rejeição ao salvar uma ordem com peça sem estoque;
+    * Edição da mesma ordem com preservação do status;
   * `UsuarioServiceTest`: Hash BCrypt de senha e bloqueio de logins duplicados;
-  * `MecanicoControllerTest`, `OrdemServicoControllerTest`, `UsuarioControllerTest`: Cobertura dos blocos `try-catch` e transporte de mensagens via `RedirectAttributes`.
-> 🎙️ **Fala do Apresentador:** *"Construímos quase 50 casos de teste unitários. Graças ao uso do Mockito, nenhum teste precisa de banco de dados ligado. Eles rodam em frações de segundo no build e garantem que se qualquer desenvolvedor alterar uma linha da lógica de validação amanhã, o teste falhará imediatamente."*
+  * `MecanicoControllerTest`, `OrdemServicoControllerTest`, `UsuarioControllerTest`: Tratamento de erros e mensagens via `RedirectAttributes`. O teste de formulário de ordens confirma que apenas a peça sem estoque fica desabilitada.
+  * `GestaoDeOficinaMecanicaApplicationTests`: Carregamento do contexto e exclusão da ordem no PostgreSQL e na listagem do dashboard.
+> 🎙️ **Fala do Apresentador:** *"A suíte reúne 60 casos. Rodamos 58 sem carregar o contexto completo do Spring. Os dois testes de integração usam o PostgreSQL, incluindo o que confirma a remoção de uma ordem do banco e do dashboard."*
 
 ---
 
